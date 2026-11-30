@@ -27,7 +27,7 @@ Main.wm.removeKeybinding = name => {
 const originalEnable = ScreenPrivacyExtension.prototype.enable;
 ScreenPrivacyExtension.prototype.enable = function () {
     test.instance = this;
-    keyboard ??= Clutter.get_default_backend().get_default_seat()
+    keyboard ??= (global.stage.context?.get_backend() ?? Clutter.get_default_backend()).get_default_seat()
         .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     originalEnable.call(this);
     this._icon.connect('destroy', () => test.iconsDestroyed++);

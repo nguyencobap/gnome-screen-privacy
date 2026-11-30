@@ -10,7 +10,14 @@ import tempfile
 import time
 
 source = Path(__file__).parent
-UUID = json.loads((source / "extension/metadata.json").read_text())["uuid"]
+metadata = json.loads((source / "extension/metadata.json").read_text())
+UUID = metadata["uuid"]
+shell_version = subprocess.check_output(["gnome-shell", "--version"], text=True).strip()
+shell_major = shell_version.split()[2].split(".")[0]
+assert shell_major in metadata["shell-version"], f"Unsupported test environment: {shell_version}"
+expected = os.environ.get("EXPECTED_SHELL_VERSION")
+assert not expected or shell_major == expected, f"Expected Shell {expected}, got {shell_version}"
+print(f"PASS: {shell_version} matches supported metadata and CI target", flush=True)
 with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
     root = Path(temporary)
     for variable, directory in [("XDG_CONFIG_HOME", "config"), ("XDG_DATA_HOME", "data"),
@@ -133,7 +140,7 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
         action("FocusPreferences")
         wait(lambda v: v["focusTitle"] == "Screen Privacy" and not v["overviewVisible"])
         prefs_action("Record")
-        wait(lambda v: v["dialog"] and v["inhibited"], prefs_snapshot)
+        wait(lambda v: v["dialog"] and v["inhibited"] and v["dialogFocused"], prefs_snapshot)
         prefs_action("Key", GLib.Variant("(uu)", (Gdk.KEY_a, 0)))
         prefs_action("Key", GLib.Variant("(uu)", (Gdk.KEY_A, int(Gdk.ModifierType.SHIFT_MASK))))
         current = prefs_snapshot()
@@ -141,8 +148,7 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
         prefs_action("Key", GLib.Variant("(uu)", (Gdk.KEY_Escape, 0)))
         wait(lambda v: not v["dialog"] and not v["inhibited"], prefs_snapshot)
         prefs_action("Record")
-        wait(lambda v: v["dialog"] and v["inhibited"], prefs_snapshot)
-        assert prefs_snapshot()["dialogFocused"], "Exercise the dialog event boundary with real keyboard input"
+        wait(lambda v: v["dialog"] and v["inhibited"] and v["dialogFocused"], prefs_snapshot)
         action("PressKeys", GLib.Variant("(au)", ([Gdk.KEY_Control_L, Gdk.KEY_Alt_L, Gdk.KEY_p],)))
         current = wait(lambda v: not v["dialog"] and not v["inhibited"], prefs_snapshot)
         changed = current["shortcut"]
@@ -165,7 +171,7 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
         action("FocusPreferences")
         wait(lambda v: v["focusTitle"] == "Screen Privacy" and not v["overviewVisible"])
         prefs_action("Record")
-        wait(lambda v: v["dialog"] and v["inhibited"], prefs_snapshot)
+        wait(lambda v: v["dialog"] and v["inhibited"] and v["dialogFocused"], prefs_snapshot)
         prefs_action("Key", GLib.Variant("(uu)", (Gdk.KEY_F12, 0)))
         wait(lambda v: not v["dialog"] and not v["inhibited"] and v["shortcut"] == ["F12"], prefs_snapshot)
         wait(lambda v: v["actionMode"] == 1)

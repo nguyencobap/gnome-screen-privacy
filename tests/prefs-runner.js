@@ -48,10 +48,6 @@ app.connect('activate', () => {
         },
         Record() {
             change.emit('clicked');
-            const cancel = descendants(window.get_visible_dialog()).find(widget =>
-                widget instanceof Gtk.Button && widget.label === 'Cancel');
-            // Keep focus inside the dialog, as in the real preferences host.
-            cancel.grab_focus();
         },
         Key(keyval, state) {
             if (!window.get_visible_dialog())

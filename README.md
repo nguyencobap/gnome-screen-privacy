@@ -1,6 +1,6 @@
 # Screen Privacy
 
-A standalone GNOME Shell 50 extension that blacks out physical displays while
+A standalone GNOME Shell 46–51 extension that blacks out physical displays while
 remote desktop capture stays visible. No background service or TeamViewer
 integration is needed.
 
@@ -26,8 +26,9 @@ If GNOME asks to inhibit shortcuts, allow it while recording; the capture is
 released when the dialog closes.
 
 This is visual privacy, not an input lock: the local keyboard and mouse remain
-usable. GNOME 50 Wayland with compatible gamma control is the tested target.
-HDR, other GNOME versions, and recovery from a hard compositor crash are unverified.
+usable. Compatible gamma control is required. Automated Wayland tests cover GNOME
+46–51; physical display behavior has been verified on GNOME 50 Wayland.
+HDR, Xorg, and recovery from a hard compositor crash are unverified.
 
 ## Install
 
@@ -45,7 +46,7 @@ For an earlier development installation, turn privacy off and disable
 
 ## Build and test
 
-Local dependencies: GNOME Shell 50, GJS, GLib tools, Python 3 with PyGObject,
+Local dependencies: GNOME Shell 46–51, GJS, GLib tools, Python 3 with PyGObject,
 D-Bus, xdg-desktop-portal, make, curl, and jq. Python is used only for tests.
 
 ```sh
@@ -56,7 +57,7 @@ This tests the gamma controller and an isolated GNOME Shell session, then builds
 `dist/screen-privacy@nguyencobap.github.io.shell-extension.zip`. The ZIP contains
 only runtime JavaScript, metadata, the keybinding schema, and the GPL license.
 
-To use the same environment as GitHub CI:
+To use the GNOME 50 environment from GitHub CI:
 
 ```sh
 docker build -t screen-privacy-ci -f .github/Dockerfile .
@@ -79,16 +80,18 @@ a same-compositor re-enable also retries any saved restoration.
 
 ## CI and releases
 
-Pushes to `main` and pull requests run tests and package validation in a pinned
-Ubuntu 26.04 / GNOME 50 Docker environment. The verified ZIP is available as the
-workflow's **extension** artifact. Actions are pinned to commit hashes.
+Pushes to `main` and pull requests run tests and package validation on GNOME Shell
+46, 47, 48, 49, 50, and 51 using pinned Ubuntu Docker images. Each job checks the
+installed Shell version against its matrix target. The verified ZIP from GNOME
+50 is available as the workflow's **extension** artifact; releases require every
+matrix job to pass. Actions are pinned to commit hashes.
 
 To release, update `version-name` in `extension/metadata.json`, commit it, and
 push a matching tag:
 
 ```sh
-git tag v0.2.1
-git push origin main v0.2.1
+git tag v0.3.0
+git push origin main v0.3.0
 ```
 
 CI rejects a tag that differs from `version-name`. A passing tag build creates a

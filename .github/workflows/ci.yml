@@ -11,7 +11,7 @@ on:
         description: Existing release tag to build and publish
         type: string
         required: true
-        default: v0.2.1
+        default: v0.3.0
       publish_to_ego:
         description: Submit the selected tag to GNOME Extensions
         type: boolean
@@ -29,15 +29,41 @@ env:
 
 jobs:
   check:
+    name: GNOME Shell ${{ matrix.shell }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shell: '46'
+            image: ubuntu:24.04@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852
+            archived: false
+          - shell: '47'
+            image: ubuntu:24.10@sha256:cdf755952ed117f6126ff4e65810bf93767d4c38f5c7185b50ec1f1078b464cc
+            archived: true
+          - shell: '48'
+            image: ubuntu:25.04@sha256:27771fb7b40a58237c98e8d3e6b9ecdd9289cec69a857fccfb85ff36294dac20
+            archived: false
+          - shell: '49'
+            image: ubuntu:25.10@sha256:7cc5e35f6567ee8c66d2abb4aab0fd866669e6207c237c3a8f0947a5c7f17092
+            archived: false
+          - shell: '50'
+            image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+            archived: false
+          - shell: '51'
+            image: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd
+            archived: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
           ref: ${{ inputs.release_tag != '' && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
-      - name: Build GNOME 50 test environment
-        run: docker build --tag screen-privacy-ci --file .github/Dockerfile .
+      - name: Build GNOME ${{ matrix.shell }} test environment
+        run: >-
+          docker build --tag screen-privacy-ci --file .github/Dockerfile
+          --build-arg BASE_IMAGE=${{ matrix.image }}
+          --build-arg UBUNTU_ARCHIVED=${{ matrix.archived }} .
       - name: Test and package
         run: |
           test_ref_type="$GITHUB_REF_TYPE"
@@ -46,11 +72,12 @@ jobs:
             test_ref_type=tag
             test_ref_name="$RELEASE_TAG"
           fi
-          container=$(docker create --env "GITHUB_REF_TYPE=$test_ref_type" --env "GITHUB_REF_NAME=$test_ref_name" screen-privacy-ci)
+          container=$(docker create --env "EXPECTED_SHELL_VERSION=${{ matrix.shell }}" --env "GITHUB_REF_TYPE=$test_ref_type" --env "GITHUB_REF_NAME=$test_ref_name" screen-privacy-ci)
           trap 'docker rm -f "$container" >/dev/null' EXIT
           docker start --attach "$container"
           docker cp "$container:/workspace/dist" dist
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.shell == '50'
         with:
           name: extension
           path: dist/*.shell-extension.zip

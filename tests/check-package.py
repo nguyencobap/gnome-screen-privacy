@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parents[1]
 metadata = json.loads((root / "extension/metadata.json").read_text())
 assert metadata["uuid"] == "screen-privacy@nguyencobap.github.io"
 assert metadata["url"] == "https://github.com/nguyencobap/gnome-screen-privacy"
-assert metadata["shell-version"] == ["50"]
+assert metadata["shell-version"] == ["46", "47", "48", "49", "50", "51"]
 assert "version" not in metadata, "GNOME assigns the submission version"
 if os.environ.get("GITHUB_REF_TYPE") == "tag":
     assert os.environ["GITHUB_REF_NAME"] == f"v{metadata['version-name']}", "Tag must match version-name"
