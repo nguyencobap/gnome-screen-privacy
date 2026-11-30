@@ -89,6 +89,8 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
              GLib.Variant("(s)", (UUID,)))
         current = wait(lambda v: not v["active"] and v["restored"])
         assert not current["registered"]
+        assert current["iconsDestroyed"] == current["togglesDestroyed"] == 1
+        assert current["toggleSignalCleared"], "Disconnect the switch handler before destroying it"
         call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "EnableExtension",
              GLib.Variant("(s)", (UUID,)))
         current = wait(lambda v: v["active"] and v["state"] == "off")
@@ -102,6 +104,8 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
              GLib.Variant("(s)", (UUID,)))
         current = wait(lambda v: v["active"] and v["state"] == "off")
         assert current["restored"] and current["menuItems"] == 1
+        assert current["iconsDestroyed"] == current["togglesDestroyed"] == 2
+        assert current["toggleSignalCleared"]
         errors, = call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions",
                        "GetExtensionErrors", GLib.Variant("(s)", (UUID,)))
         assert not errors, errors

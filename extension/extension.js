@@ -113,10 +113,16 @@ export default class ScreenPrivacyExtension extends Extension {
         }
         // GNOME calls disable synchronously; restoration must finish after pending activation.
         setEnabled(this._connection, false).catch(error => console.error(error));
+        if (this._toggle && this._toggleId) {
+            this._toggle.disconnect(this._toggleId);
+            this._toggleId = null;
+        }
+        this._toggle?.destroy();
+        this._toggle = null;
+        this._icon?.destroy();
+        this._icon = null;
         this._button?.destroy();
         this._button = null;
-        this._icon = null;
-        this._toggle = null;
         this._settings = null;
         this._connection = null;
     }

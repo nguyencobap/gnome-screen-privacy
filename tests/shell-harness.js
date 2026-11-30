@@ -1,7 +1,8 @@
 // Appended only to the isolated test copy, never to the distributable extension.
 import {display as testDisplay} from './test-display.js';
 
-const test = {instance: null, restore: null, registered: false};
+const test = {instance: null, restore: null, registered: false,
+    iconsDestroyed: 0, togglesDestroyed: 0, toggleSignalCleared: false};
 const addBinding = Main.wm.addKeybinding.bind(Main.wm);
 Main.wm.addKeybinding = (name, settings, flags, modes, handler) => {
     const result = addBinding(name, settings, flags, modes, handler);
@@ -23,6 +24,11 @@ const originalEnable = ScreenPrivacyExtension.prototype.enable;
 ScreenPrivacyExtension.prototype.enable = function () {
     test.instance = this;
     originalEnable.call(this);
+    this._icon.connect('destroy', () => test.iconsDestroyed++);
+    this._toggle.connect('destroy', () => {
+        test.togglesDestroyed++;
+        test.toggleSignalCleared = this._toggleId === null;
+    });
 };
 
 const testApi = `<node><interface name="org.local.ScreenPrivacy.Test">
@@ -44,6 +50,9 @@ const exported = Gio.DBusExportedObject.wrapJSObject(testApi, {
             black: testDisplay.black,
             restored: testDisplay.restored,
             registered: test.registered,
+            iconsDestroyed: test.iconsDestroyed,
+            togglesDestroyed: test.togglesDestroyed,
+            toggleSignalCleared: test.toggleSignalCleared,
             error: global._screenPrivacyError,
             switchOn: instance?._active ? instance._toggle.state : null,
             menuItems: instance?._button?.menu._getMenuItems().length ?? 0,

@@ -24,25 +24,66 @@ function call(connection, destination, path, iface, method, parameters) {
     });
 }
 
+function loadBackup(file) {
+    return new Promise((resolve, reject) => {
+        file.load_contents_async(null, (source, result) => {
+            try {
+                const [, contents] = source.load_contents_finish(result);
+                resolve(JSON.parse(new TextDecoder().decode(contents)));
+            } catch (error) {
+                if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
+                    resolve(null);
+                else
+                    reject(error);
+            }
+        });
+    });
+}
+
+function saveBackup(file, backup) {
+    const contents = new GLib.Bytes(new TextEncoder().encode(JSON.stringify(backup)));
+    return new Promise((resolve, reject) => {
+        file.replace_contents_bytes_async(contents, null, false,
+            Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION,
+            null, (source, result) => {
+                try {
+                    source.replace_contents_finish(result);
+                    resolve();
+                } catch (error) {
+                    reject(error);
+                }
+            });
+    });
+}
+
+function deleteBackup(file) {
+    return new Promise((resolve, reject) => {
+        file.delete_async(GLib.PRIORITY_DEFAULT, null, (source, result) => {
+            try {
+                source.delete_finish(result);
+                resolve();
+            } catch (error) {
+                if (error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
+                    resolve();
+                else
+                    reject(error);
+            }
+        });
+    });
+}
+
 async function sync(connection, enabled) {
     const backupFile = Gio.File.new_for_path(
         GLib.build_filenamev([GLib.get_user_runtime_dir(), 'screen-privacy-gamma.json']));
-    if (!enabled && !backupFile.query_exists(null))
+    const saved = await loadBackup(backupFile);
+    if (!enabled && saved === null)
         return;
     const [owner] = await call(connection, 'org.freedesktop.DBus', '/org/freedesktop/DBus',
         'org.freedesktop.DBus', 'GetNameOwner', new GLib.Variant('(s)', [NAME]));
-    let backup = {owner, outputs: {}};
-    if (backupFile.query_exists(null)) {
-        const [, contents] = backupFile.load_contents(null);
-        const saved = JSON.parse(new TextDecoder().decode(contents));
-        if (saved.owner === owner)
-            backup = saved;
-    }
+    const backup = saved?.owner === owner ? saved : {owner, outputs: {}};
     const [serial, crtcs, outputs] = await call(connection, NAME, PATH, NAME, 'GetResources', null);
     const active = outputs.filter(output => crtcs.some(crtc =>
         crtc[0] === output[2] && crtc[4] > 0 && crtc[5] > 0));
-    const save = () => backupFile.replace_contents(new TextEncoder().encode(JSON.stringify(backup)),
-        null, false, Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null);
     if (enabled) {
         for (const output of active) {
             const [name, crtc] = [output[4], output[2]];
@@ -52,7 +93,7 @@ async function sync(connection, enabled) {
             }
         }
         // Save original ramps before changing any display, including before a failure.
-        save();
+        await saveBackup(backupFile, backup);
         for (const output of active) {
             const name = output[4];
             const size = backup.outputs[name][0].length;
@@ -72,9 +113,9 @@ async function sync(connection, enabled) {
             }
         }
         if (Object.keys(backup.outputs).length)
-            save();
+            await saveBackup(backupFile, backup);
         else
-            backupFile.delete(null);
+            await deleteBackup(backupFile);
     }
 }
 
