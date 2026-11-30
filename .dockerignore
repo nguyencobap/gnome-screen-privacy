@@ -1,0 +1,5 @@
+.git
+dist
+*.shell-extension.zip
+**/gschemas.compiled
+**/__pycache__

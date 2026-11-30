@@ -1,0 +1,93 @@
+name: CI and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish_to_ego:
+        description: Submit this version tag to GNOME Extensions
+        type: boolean
+        default: false
+      accept_terms:
+        description: I have read and accept https://extensions.gnome.org/upload/
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build GNOME 50 test environment
+        run: docker build --tag screen-privacy-ci --file .github/Dockerfile .
+      - name: Test and package
+        run: |
+          container=$(docker create --env GITHUB_REF_TYPE --env GITHUB_REF_NAME screen-privacy-ci)
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          docker start --attach "$container"
+          docker cp "$container:/workspace/dist" dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: extension
+          path: dist/*.shell-extension.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: extension
+          path: dist
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/*.shell-extension.zip --clobber
+          else
+            gh release create "$RELEASE_TAG" dist/*.shell-extension.zip --verify-tag --generate-notes
+          fi
+
+  publish:
+    if: >-
+      (github.ref_type == 'tag' && vars.EGO_ACCEPT_TERMS == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_to_ego)
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: extension
+          path: dist
+      - name: Submit for GNOME review
+        env:
+          EGO_USERNAME: ${{ secrets.EGO_USERNAME }}
+          EGO_PASSWORD: ${{ secrets.EGO_PASSWORD }}
+          EGO_ACCEPT_TERMS: ${{ vars.EGO_ACCEPT_TERMS == 'true' || inputs.accept_terms }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo 'Select a version tag when submitting to GNOME Extensions.' >&2
+            exit 1
+          fi
+          scripts/publish-ego.sh dist/*.shell-extension.zip
