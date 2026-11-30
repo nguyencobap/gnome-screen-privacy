@@ -22,7 +22,8 @@ function descendants(widget) {
 }
 
 app.connect('activate', () => {
-    const window = new Adw.PreferencesWindow({application: app, title: 'Screen Privacy'});
+    Gtk.Settings.get_default().gtk_enable_animations = false;
+    const window = new Adw.PreferencesWindow({application: app, title: 'Screen Privacy', modal: true, search_enabled: false});
     preferences.fillPreferencesWindow(window);
     window.present();
     const widgets = descendants(window);
@@ -40,11 +41,17 @@ app.connect('activate', () => {
         Snapshot() {
             return JSON.stringify({shortcut: settings.get_strv('restore-screen-privacy'),
                 label: label.accelerator, dialog: window.get_visible_dialog() !== null,
+                dialogFocused: window.get_visible_dialog()?.get_focus() === window.get_focus() &&
+                    window.get_focus() !== null,
                 inhibited: window.get_surface()?.shortcuts_inhibited ?? false,
                 changeButton: change !== undefined, resetButton: reset !== undefined});
         },
         Record() {
             change.emit('clicked');
+            const cancel = descendants(window.get_visible_dialog()).find(widget =>
+                widget instanceof Gtk.Button && widget.label === 'Cancel');
+            // Keep focus inside the dialog, as in the real preferences host.
+            cancel.grab_focus();
         },
         Key(keyval, state) {
             if (!window.get_visible_dialog())

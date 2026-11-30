@@ -142,6 +142,7 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
         wait(lambda v: not v["dialog"] and not v["inhibited"], prefs_snapshot)
         prefs_action("Record")
         wait(lambda v: v["dialog"] and v["inhibited"], prefs_snapshot)
+        assert prefs_snapshot()["dialogFocused"], "Exercise the dialog event boundary with real keyboard input"
         action("PressKeys", GLib.Variant("(au)", ([Gdk.KEY_Control_L, Gdk.KEY_Alt_L, Gdk.KEY_p],)))
         current = wait(lambda v: not v["dialog"] and not v["inhibited"], prefs_snapshot)
         changed = current["shortcut"]

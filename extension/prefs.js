@@ -51,7 +51,11 @@ export default class ScreenPrivacyPreferences extends ExtensionPreferences {
             default_response: 'cancel',
         });
         dialog.add_response('cancel', 'Cancel');
-        const controller = new Gtk.EventControllerKey({propagation_phase: Gtk.PropagationPhase.CAPTURE});
+        // Adw.Dialog limits events even when it shares the window's native surface.
+        const controller = new Gtk.EventControllerKey({
+            propagation_phase: Gtk.PropagationPhase.CAPTURE,
+            propagation_limit: Gtk.PropagationLimit.NONE,
+        });
         controller.connect('key-pressed', (keys, keyval, _keycode, state) => {
             if (keyval === Gdk.KEY_Escape) {
                 dialog.close();
