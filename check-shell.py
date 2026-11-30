@@ -27,32 +27,60 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
         "this._connection = Gio.DBus.session;", "this._connection = testDisplay;")
     code = code.replace("Main.notifyError('Screen Privacy', error.message);", "global._screenPrivacyError = error.message;")
     (extension / "extension.js").write_text(code + "\n" + (source / "tests/shell-harness.js").read_text())
+    applications = root / "data/applications"
+    applications.mkdir()
+    (applications / "org.local.ScreenPrivacy.PreferencesTest.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Screen Privacy Settings Test\nExec=true\n")
     subprocess.run(["glib-compile-schemas", "--strict", str(extension / "schemas")], check=True)
     subprocess.run(["gsettings", "set", "org.gnome.shell", "enabled-extensions", f"['{UUID}']"], check=True)
     log = (root / "shell.log").open("w+")
-    shell = subprocess.Popen(["gnome-shell", "--headless", "--no-x11", "--wayland-display=privacy-test",
-                              "--virtual-monitor=1280x720"], stdout=log, stderr=log)
+    shell = None
+    permission_store = subprocess.Popen(["/usr/libexec/xdg-permission-store"], stdout=log, stderr=log)
+    prefs = None
     try:
-        from gi.repository import Gio, GLib
+        import gi
+        gi.require_version("Gdk", "4.0")
+        from gi.repository import Gio, GLib, Gdk
         bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 
         def call(destination, path, interface, method, args=None):
             return bus.call_sync(destination, path, interface, method, args, None,
                                  Gio.DBusCallFlags.NONE, 3000, None).unpack()
 
-        def action(method):
+        # Seed consent only in the private service we launched, never the user's portal store.
+        for _ in range(100):
+            assert permission_store.poll() is None, "Private permission store exited"
+            try:
+                pid, = call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                            "GetConnectionUnixProcessID",
+                            GLib.Variant("(s)", ("org.freedesktop.impl.portal.PermissionStore",)))
+                if pid == permission_store.pid:
+                    break
+                raise AssertionError("Refusing to write to a permission store outside the test")
+            except GLib.Error:
+                time.sleep(.05)
+        else:
+            raise AssertionError("Private permission store did not start")
+        call("org.freedesktop.impl.portal.PermissionStore", "/org/freedesktop/impl/portal/PermissionStore",
+             "org.freedesktop.impl.portal.PermissionStore", "SetPermission",
+             GLib.Variant("(sbssas)", ("gnome", True, "shortcuts-inhibitor",
+                                      "org.local.ScreenPrivacy.PreferencesTest.desktop", ["GRANTED"])))
+        shell = subprocess.Popen(["gnome-shell", "--headless", "--no-x11", "--wayland-display=privacy-test",
+                                  "--virtual-monitor=1280x720"], stdout=log, stderr=log)
+
+        def action(method, args=None):
             return call("org.local.ScreenPrivacy.Test", "/org/local/ScreenPrivacy/Test",
-                        "org.local.ScreenPrivacy.Test", method)
+                        "org.local.ScreenPrivacy.Test", method, args)
 
         def snapshot():
             return json.loads(action("Snapshot")[0])
 
-        def wait(check):
+        def wait(check, getter=snapshot):
             value = None
             for _ in range(200):
                 assert shell.poll() is None, "Headless GNOME exited"
                 try:
-                    value = snapshot()
+                    value = getter()
                     if check(value):
                         return value
                 except GLib.Error:
@@ -60,8 +88,14 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
                 time.sleep(.05)
             raise AssertionError(f"Timed out waiting for extension state: {value}")
 
-        current = wait(lambda v: v["active"] and v["state"] == "off")
-        assert current["registered"] and current["restored"] and current["menuItems"] == 1
+        current = wait(lambda v: v["active"] and v["state"] == "off" and not v["startingUp"])
+        assert current["registered"] and current["restored"] and current["menuItems"] == 2
+        assert current["menuLabels"] == ["Black screen", "Settings"]
+        info, = call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions",
+                     "GetExtensionInfo", GLib.Variant("(s)", (UUID,)))
+        assert info["hasPrefs"], "GNOME must discover the preferences entry point"
+        action("Settings")
+        assert snapshot()["preferencesRequested"] == 1
         assert current["icon"] == "view-reveal-symbolic"
         action("Toggle")
         current = wait(lambda v: v["state"] == "on")
@@ -69,12 +103,87 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
         action("Lock")
         current = wait(lambda v: v["active"] and not v["registered"])
         assert current["black"] and current["state"] == "on", "Lock mode must preserve physical privacy"
+        assert not current["settingsSensitive"]
         action("Unlock")
         wait(lambda v: v["registered"])
-        action("Restore")
+        action("PressKeys", GLib.Variant("(au)", ([Gdk.KEY_Control_L, Gdk.KEY_Alt_L, Gdk.KEY_b],)))
         current = wait(lambda v: v["state"] == "off")
         assert current["restored"] and not current["switchOn"]
         print("PASS: native menu, icons and rescue binding; lock mode preserves privacy and removes keyboard binding")
+
+        def prefs_action(method, args=None):
+            return call("org.local.ScreenPrivacy.PreferencesTest", "/org/local/ScreenPrivacy/PreferencesTest",
+                        "org.local.ScreenPrivacy.PreferencesTest", method, args)
+
+        def prefs_snapshot():
+            return json.loads(prefs_action("Snapshot")[0])
+
+        def launch_prefs():
+            env = dict(os.environ, GDK_BACKEND="wayland", WAYLAND_DISPLAY="privacy-test")
+            for key, path in [("GI_TYPELIB_PATH", "/usr/lib/gnome-shell/girepository-1.0"),
+                              ("LD_LIBRARY_PATH", "/usr/lib/gnome-shell")]:
+                env[key] = os.pathsep.join(filter(None, [path, env.get(key)]))
+            return subprocess.Popen(["gjs", "-m", str(source / "tests/prefs-runner.js"), str(extension)],
+                                    env=env,
+                                    stdout=log, stderr=log)
+
+        prefs = launch_prefs()
+        current = wait(lambda v: v["changeButton"] and v["resetButton"], prefs_snapshot)
+        assert current["shortcut"] == ["<Primary><Alt>b"]
+        action("FocusPreferences")
+        wait(lambda v: v["focusTitle"] == "Screen Privacy" and not v["overviewVisible"])
+        prefs_action("Record")
+        wait(lambda v: v["dialog"] and v["inhibited"], prefs_snapshot)
+        prefs_action("Key", GLib.Variant("(uu)", (Gdk.KEY_a, 0)))
+        prefs_action("Key", GLib.Variant("(uu)", (Gdk.KEY_A, int(Gdk.ModifierType.SHIFT_MASK))))
+        current = prefs_snapshot()
+        assert current["dialog"] and current["shortcut"] == ["<Primary><Alt>b"], "Reject ordinary typing keys"
+        prefs_action("Key", GLib.Variant("(uu)", (Gdk.KEY_Escape, 0)))
+        wait(lambda v: not v["dialog"] and not v["inhibited"], prefs_snapshot)
+        prefs_action("Record")
+        wait(lambda v: v["dialog"] and v["inhibited"], prefs_snapshot)
+        action("PressKeys", GLib.Variant("(au)", ([Gdk.KEY_Control_L, Gdk.KEY_Alt_L, Gdk.KEY_p],)))
+        current = wait(lambda v: not v["dialog"] and not v["inhibited"], prefs_snapshot)
+        changed = current["shortcut"]
+        assert changed == ["<Control><Alt>p"] and current["label"] == changed[0]
+        wait(lambda v: v["shortcut"] == changed)
+        wait(lambda v: v["actionMode"] == 1)
+        action("Toggle")
+        wait(lambda v: v["state"] == "on")
+        action("PressKeys", GLib.Variant("(au)", ([Gdk.KEY_Control_L, Gdk.KEY_Alt_L, Gdk.KEY_b],)))
+        time.sleep(.2)
+        assert snapshot()["state"] == "on", "Old shortcut must stop working after an edit"
+        action("PressKeys", GLib.Variant("(au)", ([Gdk.KEY_Control_L, Gdk.KEY_Alt_L, Gdk.KEY_p],)))
+        wait(lambda v: v["state"] == "off")
+        prefs_action("Close")
+        prefs.wait(timeout=5)
+        assert prefs.returncode == 0
+        prefs = launch_prefs()
+        current = wait(lambda v: v["shortcut"] == changed, prefs_snapshot)
+        assert current["label"] == changed[0], "Shortcut must persist when preferences reopen"
+        action("FocusPreferences")
+        wait(lambda v: v["focusTitle"] == "Screen Privacy" and not v["overviewVisible"])
+        prefs_action("Record")
+        wait(lambda v: v["dialog"] and v["inhibited"], prefs_snapshot)
+        prefs_action("Key", GLib.Variant("(uu)", (Gdk.KEY_F12, 0)))
+        wait(lambda v: not v["dialog"] and not v["inhibited"] and v["shortcut"] == ["F12"], prefs_snapshot)
+        wait(lambda v: v["actionMode"] == 1)
+        wait(lambda v: v["shortcut"] == ["F12"])
+        action("Toggle")
+        wait(lambda v: v["state"] == "on")
+        action("PressKeys", GLib.Variant("(au)", ([Gdk.KEY_F12],)))
+        wait(lambda v: v["state"] == "off")
+        prefs_action("Reset")
+        wait(lambda v: v["shortcut"] == ["<Primary><Alt>b"], prefs_snapshot)
+        wait(lambda v: v["shortcut"] == ["<Primary><Alt>b"])
+        action("Toggle")
+        wait(lambda v: v["state"] == "on")
+        action("PressKeys", GLib.Variant("(au)", ([Gdk.KEY_Control_L, Gdk.KEY_Alt_L, Gdk.KEY_b],)))
+        wait(lambda v: v["state"] == "off")
+        prefs_action("Close")
+        prefs.wait(timeout=5)
+        prefs = None
+        print("PASS: real preferences recorder, validation, cancel, persistence, live rebinding, function key and default reset")
 
         action("FailNext")
         action("Toggle")
@@ -91,6 +200,7 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
         assert not current["registered"]
         assert current["iconsDestroyed"] == current["togglesDestroyed"] == 1
         assert current["toggleSignalCleared"], "Disconnect the switch handler before destroying it"
+        assert current["preferencesDestroyed"] == 1 and current["preferencesSignalCleared"]
         call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "EnableExtension",
              GLib.Variant("(s)", (UUID,)))
         current = wait(lambda v: v["active"] and v["state"] == "off")
@@ -103,9 +213,10 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
         call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "EnableExtension",
              GLib.Variant("(s)", (UUID,)))
         current = wait(lambda v: v["active"] and v["state"] == "off")
-        assert current["restored"] and current["menuItems"] == 1
+        assert current["restored"] and current["menuItems"] == 2
         assert current["iconsDestroyed"] == current["togglesDestroyed"] == 2
         assert current["toggleSignalCleared"]
+        assert current["preferencesDestroyed"] == 2 and current["preferencesSignalCleared"]
         errors, = call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions",
                        "GetExtensionErrors", GLib.Variant("(s)", (UUID,)))
         assert not errors, errors
@@ -119,10 +230,16 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
         print(log.read()[-12000:], file=sys.stderr)
         raise
     finally:
-        shell.terminate()
-        try:
-            shell.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            shell.kill()
-            shell.wait()
+        if prefs is not None and prefs.poll() is None:
+            prefs.terminate()
+            prefs.wait(timeout=5)
+        if shell is not None:
+            shell.terminate()
+            try:
+                shell.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                shell.kill()
+                shell.wait()
+        permission_store.terminate()
+        permission_store.wait(timeout=5)
         log.close()

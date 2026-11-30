@@ -1,8 +1,12 @@
 // Appended only to the isolated test copy, never to the distributable extension.
 import {display as testDisplay} from './test-display.js';
+import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 
 const test = {instance: null, restore: null, registered: false,
-    iconsDestroyed: 0, togglesDestroyed: 0, toggleSignalCleared: false};
+    iconsDestroyed: 0, togglesDestroyed: 0, toggleSignalCleared: false,
+    preferencesRequested: 0, preferencesDestroyed: 0, preferencesSignalCleared: false};
+let keyboard = null;
 const addBinding = Main.wm.addKeybinding.bind(Main.wm);
 Main.wm.addKeybinding = (name, settings, flags, modes, handler) => {
     const result = addBinding(name, settings, flags, modes, handler);
@@ -23,13 +27,20 @@ Main.wm.removeKeybinding = name => {
 const originalEnable = ScreenPrivacyExtension.prototype.enable;
 ScreenPrivacyExtension.prototype.enable = function () {
     test.instance = this;
+    keyboard ??= Clutter.get_default_backend().get_default_seat()
+        .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     originalEnable.call(this);
     this._icon.connect('destroy', () => test.iconsDestroyed++);
     this._toggle.connect('destroy', () => {
         test.togglesDestroyed++;
         test.toggleSignalCleared = this._toggleId === null;
     });
+    this._preferencesItem.connect('destroy', () => {
+        test.preferencesDestroyed++;
+        test.preferencesSignalCleared = this._preferencesId === null;
+    });
 };
+ScreenPrivacyExtension.prototype.openPreferences = () => test.preferencesRequested++;
 
 const testApi = `<node><interface name="org.local.ScreenPrivacy.Test">
     <method name="Snapshot"><arg type="s" direction="out"/></method>
@@ -39,6 +50,9 @@ const testApi = `<node><interface name="org.local.ScreenPrivacy.Test">
     <method name="FailNext"/>
     <method name="Lock"/>
     <method name="Unlock"/>
+    <method name="Settings"/>
+    <method name="PressKeys"><arg type="au" direction="in"/></method>
+    <method name="FocusPreferences"/>
 </interface></node>`;
 const exported = Gio.DBusExportedObject.wrapJSObject(testApi, {
     Snapshot() {
@@ -53,9 +67,19 @@ const exported = Gio.DBusExportedObject.wrapJSObject(testApi, {
             iconsDestroyed: test.iconsDestroyed,
             togglesDestroyed: test.togglesDestroyed,
             toggleSignalCleared: test.toggleSignalCleared,
+            preferencesRequested: test.preferencesRequested,
+            preferencesDestroyed: test.preferencesDestroyed,
+            preferencesSignalCleared: test.preferencesSignalCleared,
+            settingsSensitive: instance?._active ? instance._preferencesItem.reactive : null,
+            shortcut: instance?._active ? instance._settings.get_strv('restore-screen-privacy') : [],
+            startingUp: Main.layoutManager._startingUp,
+            actionMode: Main.actionMode,
+            focusTitle: global.display.focus_window?.title ?? null,
+            overviewVisible: Main.overview.visible,
             error: global._screenPrivacyError,
             switchOn: instance?._active ? instance._toggle.state : null,
             menuItems: instance?._button?.menu._getMenuItems().length ?? 0,
+            menuLabels: instance?._button?.menu._getMenuItems().map(item => item.label.text) ?? [],
         });
     },
     Toggle() {
@@ -75,6 +99,28 @@ const exported = Gio.DBusExportedObject.wrapJSObject(testApi, {
     },
     Unlock() {
         Main.sessionMode.popMode('unlock-dialog');
+    },
+    Settings() {
+        test.instance._preferencesItem.emit('activate', null);
+    },
+    FocusPreferences() {
+        Main.overview.hide();
+        const window = global.get_window_actors().map(actor => actor.meta_window)
+            .find(window => window.title === 'Screen Privacy');
+        if (!window)
+            throw new Error('Preferences window is not mapped');
+        window.activate(global.get_current_time());
+    },
+    PressKeys(keys) {
+        // Mutter defers rebuilding its binding table after a settings or session change.
+        GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            const time = GLib.get_monotonic_time();
+            for (const key of keys)
+                keyboard.notify_keyval(time, key, Clutter.KeyState.PRESSED);
+            for (const key of [...keys].reverse())
+                keyboard.notify_keyval(time + 1, key, Clutter.KeyState.RELEASED);
+            return GLib.SOURCE_REMOVE;
+        });
     },
 });
 exported.export(Gio.DBus.session, '/org/local/ScreenPrivacy/Test');

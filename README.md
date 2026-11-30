@@ -12,11 +12,18 @@ integration is needed.
 - **Warning icon:** a display change failed; turn the switch off to restore.
 
 Click the icon and toggle **Black screen**. The panel has no text label and the
-menu contains only the switch. Click outside or press Escape to close the menu.
+menu has the switch followed by **Settings**. Click outside or press Escape to close the menu.
 **Ctrl+Alt+B** restores visibility and never enables privacy. The shortcut works
 in the unlocked desktop, overview, and panel menus. It is removed while locked;
 physical privacy remains active until unlocked. Disabling the extension restores
 the displays. Each enable starts with privacy off.
+
+In **Settings**, click the shortcut to record a new combination. Use an unused
+Ctrl/Alt/Super combination or a function key. Press Escape to cancel or use the
+reset button to restore Ctrl+Alt+B. Changes take effect immediately and persist
+across logins. Single-letter shortcuts are rejected to preserve normal typing.
+If GNOME asks to inhibit shortcuts, allow it while recording; the capture is
+released when the dialog closes.
 
 This is visual privacy, not an input lock: the local keyboard and mouse remain
 usable. GNOME 50 Wayland with compatible gamma control is the tested target.
@@ -39,7 +46,7 @@ For an earlier development installation, turn privacy off and disable
 ## Build and test
 
 Local dependencies: GNOME Shell 50, GJS, GLib tools, Python 3 with PyGObject,
-D-Bus, make, curl, and jq. Python is used only for tests.
+D-Bus, xdg-desktop-portal, make, curl, and jq. Python is used only for tests.
 
 ```sh
 make ci
@@ -58,7 +65,8 @@ docker run --rm screen-privacy-ci
 
 Tests cover multiple outputs, private atomic backups, hotplug, rapid requests,
 rollback on error, native menu/icon states, rescue-key registration, lock-mode
-keyboard cleanup, and disable/re-enable during an activation. Only the display
+keyboard cleanup, shortcut recording/reset with real GTK preferences and virtual
+key events, and disable/re-enable during an activation. Only the display
 API is mocked in the isolated Shell test. Physical gamma on/off and exact
 restoration were also checked on a two-monitor GNOME 50 Wayland host.
 
@@ -79,8 +87,8 @@ To release, update `version-name` in `extension/metadata.json`, commit it, and
 push a matching tag:
 
 ```sh
-git tag v0.1.2
-git push origin main v0.1.2
+git tag v0.2.0
+git push origin main v0.2.0
 ```
 
 CI rejects a tag that differs from `version-name`. A passing tag build creates a

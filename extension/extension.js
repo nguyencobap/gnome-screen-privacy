@@ -26,6 +26,9 @@ export default class ScreenPrivacyExtension extends Extension {
         this._toggle = new PopupMenu.PopupSwitchMenuItem('Black screen', false);
         this._toggleId = this._toggle.connect('toggled', (_item, enabled) => this._setEnabled(enabled));
         this._button.menu.addMenuItem(this._toggle);
+        this._preferencesItem = new PopupMenu.PopupMenuItem('Settings');
+        this._preferencesId = this._preferencesItem.connect('activate', () => this.openPreferences());
+        this._button.menu.addMenuItem(this._preferencesItem);
         Main.panel.addToStatusArea(this.uuid, this._button);
         this._settings = this.getSettings();
         this._bindingRegistered = false;
@@ -37,6 +40,7 @@ export default class ScreenPrivacyExtension extends Extension {
     }
 
     _syncKeybinding() {
+        this._preferencesItem.setSensitive(!Main.sessionMode.isLocked);
         if (this._bindingRegistered) {
             Main.wm.removeKeybinding('restore-screen-privacy');
             this._bindingRegistered = false;
@@ -119,6 +123,12 @@ export default class ScreenPrivacyExtension extends Extension {
         }
         this._toggle?.destroy();
         this._toggle = null;
+        if (this._preferencesItem && this._preferencesId) {
+            this._preferencesItem.disconnect(this._preferencesId);
+            this._preferencesId = null;
+        }
+        this._preferencesItem?.destroy();
+        this._preferencesItem = null;
         this._icon?.destroy();
         this._icon = null;
         this._button?.destroy();

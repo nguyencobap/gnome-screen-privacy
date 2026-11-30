@@ -17,11 +17,11 @@ if os.environ.get("GITHUB_REF_TYPE") == "tag":
 bundle = root / "dist" / f"{metadata['uuid']}.shell-extension.zip"
 with zipfile.ZipFile(bundle) as archive:
     files = {name for name in archive.namelist() if not name.endswith("/")}
-    assert files == {"extension.js", "gamma.js", "metadata.json", "LICENSE",
+    assert files == {"extension.js", "gamma.js", "prefs.js", "metadata.json", "LICENSE",
                      "schemas/org.gnome.shell.extensions.screen-privacy.gschema.xml"}, files
     assert json.loads(archive.read("metadata.json")) == metadata
     assert archive.read("LICENSE") == (root / "LICENSE").read_bytes()
-    for filename in ("extension.js", "gamma.js"):
+    for filename in ("extension.js", "gamma.js", "prefs.js"):
         assert archive.read(filename) == (root / "extension" / filename).read_bytes()
         assert b"SPDX-License-Identifier: GPL-3.0-or-later" in archive.read(filename)
 print(f"PASS: publishable {metadata['version-name']} ZIP contains exact source, schema and GPL license")
