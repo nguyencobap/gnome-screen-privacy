@@ -87,8 +87,8 @@ To release, update `version-name` in `extension/metadata.json`, commit it, and
 push a matching tag:
 
 ```sh
-git tag v0.2.0
-git push origin main v0.2.0
+git tag v0.2.1
+git push origin main v0.2.1
 ```
 
 CI rejects a tag that differs from `version-name`. A passing tag build creates a

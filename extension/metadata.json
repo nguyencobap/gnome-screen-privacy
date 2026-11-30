@@ -6,5 +6,5 @@
   "session-modes": ["user", "unlock-dialog"],
   "settings-schema": "org.gnome.shell.extensions.screen-privacy",
   "url": "https://github.com/nguyencobap/gnome-screen-privacy",
-  "version-name": "0.2.0"
+  "version-name": "0.2.1"
 }
