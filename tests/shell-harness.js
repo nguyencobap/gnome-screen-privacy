@@ -54,7 +54,8 @@ const testApi = `<node><interface name="org.local.ScreenPrivacy.Test">
     <method name="PressKeys"><arg type="au" direction="in"/></method>
     <method name="FocusPreferences"/>
 </interface></node>`;
-const exported = Gio.DBusExportedObject.wrapJSObject(testApi, {
+// Keep the export reachable while waiting for startup and across disable/re-enable.
+test.exported = Gio.DBusExportedObject.wrapJSObject(testApi, {
     Snapshot() {
         const instance = test.instance;
         return JSON.stringify({
@@ -122,6 +123,6 @@ const exported = Gio.DBusExportedObject.wrapJSObject(testApi, {
         });
     },
 });
-exported.export(Gio.DBus.session, '/org/local/ScreenPrivacy/Test');
+test.exported.export(Gio.DBus.session, '/org/local/ScreenPrivacy/Test');
 Gio.bus_own_name_on_connection(Gio.DBus.session, 'org.local.ScreenPrivacy.Test',
     Gio.BusNameOwnerFlags.NONE, null, null);

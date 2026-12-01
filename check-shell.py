@@ -82,9 +82,10 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
         def snapshot():
             return json.loads(action("Snapshot")[0])
 
-        def wait(check, getter=snapshot):
+        def wait(check, getter=snapshot, timeout=10):
             value = None
-            for _ in range(200):
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
                 assert shell.poll() is None, "Headless GNOME exited"
                 try:
                     value = getter()
@@ -95,7 +96,8 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
                 time.sleep(.05)
             raise AssertionError(f"Timed out waiting for extension state: {value}")
 
-        current = wait(lambda v: v["active"] and v["state"] == "off" and not v["startingUp"])
+        # Cold software-rendered Shell startup can exceed the UI action timeout on CI.
+        current = wait(lambda v: v["active"] and v["state"] == "off" and not v["startingUp"], timeout=60)
         assert current["registered"] and current["restored"] and current["menuItems"] == 2
         assert current["menuLabels"] == ["Black screen", "Settings"]
         info, = call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions",
