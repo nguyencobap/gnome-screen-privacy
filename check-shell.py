@@ -231,6 +231,95 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
         assert current["iconsDestroyed"] == current["togglesDestroyed"] == 3
         assert current["toggleSignalCleared"]
         assert current["preferencesDestroyed"] == 3 and current["preferencesSignalCleared"]
+        # Exercise Mutter's native controller with real remote desktop sessions.
+        prefs = launch_prefs()
+        current = wait(lambda v: v["automaticSwitch"], prefs_snapshot)
+        assert not current["automatic"] and not snapshot()["automatic"], "Automatic privacy defaults off"
+        action("FocusPreferences")
+        wait(lambda v: v["focusTitle"] == "Screen Privacy" and not v["overviewVisible"])
+
+        def remote_start(connection=bus):
+            path, = connection.call_sync("org.gnome.Mutter.RemoteDesktop", "/org/gnome/Mutter/RemoteDesktop",
+                                         "org.gnome.Mutter.RemoteDesktop", "CreateSession", None, None,
+                                         Gio.DBusCallFlags.NONE, 3000, None).unpack()
+            connection.call_sync("org.gnome.Mutter.RemoteDesktop", path,
+                                 "org.gnome.Mutter.RemoteDesktop.Session", "Start", None, None,
+                                 Gio.DBusCallFlags.NONE, 3000, None)
+            return path
+
+        def remote_stop(path):
+            call("org.gnome.Mutter.RemoteDesktop", path,
+                 "org.gnome.Mutter.RemoteDesktop.Session", "Stop")
+
+        first = remote_start()
+        current = wait(lambda v: v["remoteSessions"] == 1)
+        assert current["state"] == "off", "Manual mode must ignore remote sessions"
+        prefs_action("Automatic", GLib.Variant("(b)", (True,)))
+        wait(lambda v: v["automatic"] and v["state"] == "on" and v["black"])
+        action("PressKeys", GLib.Variant("(au)", ([Gdk.KEY_Control_L, Gdk.KEY_Alt_L, Gdk.KEY_b],)))
+        wait(lambda v: v["state"] == "off" and v["restored"])
+        second = remote_start()
+        current = wait(lambda v: v["remoteSessions"] == 2)
+        assert current["state"] == "off", "Manual restore must survive additional handles"
+        remote_stop(first)
+        current = wait(lambda v: v["remoteSessions"] == 1)
+        assert current["state"] == "off"
+        remote_stop(second)
+        wait(lambda v: v["remoteSessions"] == 0 and v["state"] == "off")
+
+        first = remote_start()
+        wait(lambda v: v["remoteSessions"] == 1 and v["state"] == "on" and v["black"])
+        second = remote_start()
+        wait(lambda v: v["remoteSessions"] == 2)
+        remote_stop(first)
+        current = wait(lambda v: v["remoteSessions"] == 1)
+        assert current["state"] == "on", "Keep privacy while another sharing session remains"
+        remote_stop(second)
+        wait(lambda v: v["remoteSessions"] == 0 and v["state"] == "off" and v["restored"])
+
+        sharing, = call("org.gnome.Mutter.ScreenCast", "/org/gnome/Mutter/ScreenCast",
+                        "org.gnome.Mutter.ScreenCast", "CreateSession", GLib.Variant("(a{sv})", ({},)))
+        call("org.gnome.Mutter.ScreenCast", sharing, "org.gnome.Mutter.ScreenCast.Session", "Start")
+        wait(lambda v: v["remoteSessions"] == 1 and v["state"] == "on")
+        call("org.gnome.Mutter.ScreenCast", sharing, "org.gnome.Mutter.ScreenCast.Session", "Stop")
+        wait(lambda v: v["remoteSessions"] == 0 and v["state"] == "off" and v["restored"])
+
+        action("Recording", GLib.Variant("(b)", (True,)))
+        current = snapshot()
+        assert current["remoteSessions"] == 0 and current["state"] == "off", "Ignore marked local recordings"
+        action("Recording", GLib.Variant("(b)", (False,)))
+
+        peer = Gio.DBusConnection.new_for_address_sync(os.environ["DBUS_SESSION_BUS_ADDRESS"],
+            Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+            None, None)
+        remote_start(peer)
+        wait(lambda v: v["state"] == "on" and v["black"])
+        peer.close_sync(None)
+        wait(lambda v: v["remoteSessions"] == 0 and v["state"] == "off" and v["restored"])
+
+        first = remote_start()
+        wait(lambda v: v["state"] == "on")
+        call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "DisableExtension",
+             GLib.Variant("(s)", (UUID,)))
+        current = wait(lambda v: not v["active"] and v["restored"])
+        assert current["remoteSessions"] == 0 and current["remoteSignalsCleared"]
+        call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "EnableExtension",
+             GLib.Variant("(s)", (UUID,)))
+        wait(lambda v: v["active"] and v["remoteSessions"] == 1 and v["state"] == "on" and v["black"])
+        prefs_action("Automatic", GLib.Variant("(b)", (False,)))
+        wait(lambda v: not v["automatic"] and v["state"] == "off" and v["restored"])
+        action("Toggle")
+        wait(lambda v: v["state"] == "on")
+        remote_stop(first)
+        current = wait(lambda v: v["remoteSessions"] == 0)
+        assert current["state"] == "on", "Disabling automatic mode preserves manual control"
+        action("Restore")
+        wait(lambda v: v["state"] == "off" and v["restored"])
+        prefs_action("Close")
+        prefs.wait(timeout=5)
+        prefs = None
+        print("PASS: native remote access, settings toggle, multiple sessions, manual override, recording filter, abrupt exit and signal cleanup")
+
         errors, = call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions",
                        "GetExtensionErrors", GLib.Variant("(s)", (UUID,)))
         assert not errors, errors

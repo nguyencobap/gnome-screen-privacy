@@ -53,6 +53,7 @@ const testApi = `<node><interface name="org.local.ScreenPrivacy.Test">
     <method name="Settings"/>
     <method name="PressKeys"><arg type="au" direction="in"/></method>
     <method name="FocusPreferences"/>
+    <method name="Recording"><arg type="b" direction="in"/></method>
 </interface></node>`;
 // Keep the export reachable while waiting for startup and across disable/re-enable.
 test.exported = Gio.DBusExportedObject.wrapJSObject(testApi, {
@@ -65,6 +66,9 @@ test.exported = Gio.DBusExportedObject.wrapJSObject(testApi, {
             black: testDisplay.black,
             restored: testDisplay.restored,
             registered: test.registered,
+            automatic: instance?._active ? instance._settings.get_boolean('automatic-privacy') : false,
+            remoteSessions: instance?._remoteHandles?.size ?? 0,
+            remoteSignalsCleared: instance?._automaticId === null && instance?._remoteControllerId === null,
             iconsDestroyed: test.iconsDestroyed,
             togglesDestroyed: test.togglesDestroyed,
             toggleSignalCleared: test.toggleSignalCleared,
@@ -111,6 +115,15 @@ test.exported = Gio.DBusExportedObject.wrapJSObject(testApi, {
         if (!window)
             throw new Error('Preferences window is not mapped');
         window.activate(global.get_current_time());
+    },
+    Recording(enabled) {
+        if (enabled) {
+            test.recording = new Meta.RemoteAccessHandle({is_recording: true});
+            global.backend.get_remote_access_controller().emit('new-handle', test.recording);
+        } else {
+            test.recording.emit('stopped');
+            test.recording = null;
+        }
     },
     PressKeys(keys) {
         // Mutter defers rebuilding its binding table after a settings or session change.

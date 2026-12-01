@@ -3,6 +3,7 @@
 
 import Adw from 'gi://Adw';
 import Gdk from 'gi://Gdk';
+import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
 import {ExtensionPreferences} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
@@ -13,6 +14,14 @@ export default class ScreenPrivacyPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
         const page = new Adw.PreferencesPage({title: 'General', icon_name: 'input-keyboard-symbolic'});
+        const privacy = new Adw.PreferencesGroup({title: 'Screen privacy'});
+        const automatic = new Adw.SwitchRow({
+            title: 'Automatic',
+            subtitle: 'Black out physical displays during GNOME screen sharing or remote access.',
+        });
+        settings.bind('automatic-privacy', automatic, 'active', Gio.SettingsBindFlags.DEFAULT);
+        privacy.add(automatic);
+        page.add(privacy);
         const group = new Adw.PreferencesGroup({
             title: 'Keyboard shortcut',
             description: 'Restore physical screen visibility without enabling black screen mode.',
@@ -30,7 +39,7 @@ export default class ScreenPrivacyPreferences extends ExtensionPreferences {
         group.add(row);
         page.add(group);
         window.add(page);
-        window.set_default_size(560, 300);
+        window.set_default_size(560, 400);
 
         let changedId = settings.connect(`changed::${KEY}`,
             () => label.set_accelerator(settings.get_strv(KEY)[0] ?? ''));

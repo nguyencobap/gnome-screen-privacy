@@ -30,11 +30,13 @@ app.connect('activate', () => {
     const change = widgets.find(widget => widget instanceof Gtk.Button && widget.tooltip_text === 'Change shortcut');
     const reset = widgets.find(widget => widget instanceof Gtk.Button && widget.tooltip_text === 'Reset to default');
     const label = widgets.find(widget => widget instanceof Gtk.ShortcutLabel);
+    const automatic = widgets.find(widget => widget instanceof Adw.SwitchRow && widget.title === 'Automatic');
     const api = `<node><interface name="org.local.ScreenPrivacy.PreferencesTest">
         <method name="Snapshot"><arg type="s" direction="out"/></method>
         <method name="Record"/>
         <method name="Key"><arg type="u" direction="in"/><arg type="u" direction="in"/></method>
         <method name="Reset"/>
+        <method name="Automatic"><arg type="b" direction="in"/></method>
         <method name="Close"/>
     </interface></node>`;
     exported = Gio.DBusExportedObject.wrapJSObject(api, {
@@ -44,6 +46,7 @@ app.connect('activate', () => {
                 dialogFocused: window.get_visible_dialog()?.get_focus() === window.get_focus() &&
                     window.get_focus() !== null,
                 inhibited: window.get_surface()?.shortcuts_inhibited ?? false,
+                automaticSwitch: automatic !== undefined, automatic: automatic?.active,
                 changeButton: change !== undefined, resetButton: reset !== undefined});
         },
         Record() {
@@ -65,6 +68,9 @@ app.connect('activate', () => {
         },
         Reset() {
             reset.emit('clicked');
+        },
+        Automatic(enabled) {
+            automatic.active = enabled;
         },
         Close() {
             window.close();

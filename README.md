@@ -18,6 +18,21 @@ in the unlocked desktop, overview, and panel menus. Locking the session disables
 the extension and restores the physical displays. After unlocking, the extension
 starts with privacy off. Disabling the extension also restores the displays.
 
+**Settings → Automatic** is off by default. Enable it to black out the
+physical displays when GNOME detects screen sharing or remote access, including
+an already active session. The displays are restored when the last sharing
+session ends or when you turn the option off. This follows Mutter's sharing
+session signals, without polling or checking for a particular remote application.
+
+The panel switch and emergency shortcut remain available in automatic mode.
+Restoring visibility manually keeps it visible until all current sharing sessions
+end; a new sharing period can then enable privacy again. Re-enabling the extension
+with an active sharing session also reapplies automatic privacy.
+
+Detection requires GNOME's screen-sharing APIs on Wayland. Applications that
+bypass those APIs cannot be detected. Screen sharing in a browser or meeting app
+can trigger the option too; recordings marked as local recordings are ignored.
+
 In **Settings**, click the shortcut to record a new combination. Use an unused
 Ctrl/Alt/Super combination or a function key. Press Escape to cancel or use the
 reset button to restore Ctrl+Alt+B. Changes take effect immediately and persist
@@ -68,8 +83,11 @@ Tests cover multiple outputs, private atomic backups, hotplug, rapid requests,
 rollback on error, native menu/icon states, rescue-key registration, restoration
 on lock and privacy off after unlock, shortcut recording/reset with real GTK
 preferences and virtual key events, and disable/re-enable during an activation.
-Only the display API is mocked in the isolated Shell test. Physical gamma on/off and exact
-restoration were also checked on a two-monitor GNOME 50 Wayland host.
+Automatic privacy is tested with real Mutter remote-desktop and screen-cast
+sessions, multiple clients, abrupt client exit, manual restore, active-session
+discovery, recording exclusion, and signal cleanup. Only the display API is
+mocked in the isolated Shell test. Physical gamma on/off and exact restoration
+were also checked on a two-monitor GNOME 50 Wayland host.
 
 The implementation makes asynchronous calls to Mutter's display API to avoid
 blocking GNOME Shell. Original ramps are saved under
@@ -90,8 +108,8 @@ To release, update `version-name` in `extension/metadata.json`, commit it, and
 push a matching tag:
 
 ```sh
-git tag v0.3.3
-git push origin main v0.3.3
+git tag v0.4.0
+git push origin main v0.4.0
 ```
 
 CI rejects a tag that differs from `version-name`. A passing tag build creates a

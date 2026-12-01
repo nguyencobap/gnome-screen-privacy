@@ -1,5 +1,10 @@
 <schemalist>
   <schema id="org.gnome.shell.extensions.screen-privacy" path="/org/gnome/shell/extensions/screen-privacy/">
+    <key name="automatic-privacy" type="b">
+      <default>false</default>
+      <summary>Automatic privacy</summary>
+      <description>Black out physical displays during GNOME screen sharing or remote access and restore them when sharing ends.</description>
+    </key>
     <key name="restore-screen-privacy" type="as">
       <default>['&lt;Primary&gt;&lt;Alt&gt;b']</default>
       <summary>Show physical screens</summary>

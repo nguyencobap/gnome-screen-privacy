@@ -20,6 +20,7 @@ export default class ScreenPrivacyExtension extends Extension {
         this._request = (this._request ?? 0) + 1;
         this._state = 'starting';
         this._connection = Gio.DBus.session;
+        this._remoteHandles = new Map();
         this._button = new PanelMenu.Button(0.5, 'Screen Privacy');
         this._icon = new St.Icon({icon_name: 'content-loading-symbolic', style_class: 'system-status-icon'});
         this._button.add_child(this._icon);
@@ -38,7 +39,31 @@ export default class ScreenPrivacyExtension extends Extension {
         this._bindingRegistered = action !== Meta.KeyBindingAction.NONE;
         this._monitorsId = Main.layoutManager.connect('monitors-changed',
             () => this._setEnabled(this._desired));
+        this._remoteController = global.backend.get_remote_access_controller();
+        this._remoteControllerId = this._remoteController?.connect('new-handle',
+            (_controller, handle) => this._trackRemote(handle)) ?? null;
+        this._automaticId = this._settings.connect('changed::automatic-privacy', () =>
+            this._setEnabled(this._settings.get_boolean('automatic-privacy') && this._remoteHandles.size > 0));
         this._setEnabled(false);
+        // Mutter only emits new handles; GNOME's indicator retains sessions that are already active.
+        for (const handle of Main.panel.statusArea.screenSharing?._handles ?? [])
+            this._trackRemote(handle);
+    }
+
+    _trackRemote(handle) {
+        if (handle.is_recording || this._remoteHandles.has(handle))
+            return;
+        const wasEmpty = this._remoteHandles.size === 0;
+        const id = handle.connect('stopped', () => {
+            handle.disconnect(this._remoteHandles.get(handle));
+            this._remoteHandles.delete(handle);
+            if (this._remoteHandles.size === 0 && this._settings.get_boolean('automatic-privacy'))
+                this._setEnabled(false);
+        });
+        this._remoteHandles.set(handle, id);
+        // Only a new sharing period enables privacy, so manual restore remains effective.
+        if (wasEmpty && this._settings.get_boolean('automatic-privacy'))
+            this._setEnabled(true);
     }
 
     _render() {
@@ -93,6 +118,18 @@ export default class ScreenPrivacyExtension extends Extension {
         if (this._bindingRegistered)
             Main.wm.removeKeybinding('restore-screen-privacy');
         this._bindingRegistered = false;
+        if (this._automaticId) {
+            this._settings.disconnect(this._automaticId);
+            this._automaticId = null;
+        }
+        if (this._remoteControllerId) {
+            this._remoteController.disconnect(this._remoteControllerId);
+            this._remoteControllerId = null;
+        }
+        for (const [handle, id] of this._remoteHandles)
+            handle.disconnect(id);
+        this._remoteHandles.clear();
+        this._remoteController = null;
         if (this._monitorsId) {
             Main.layoutManager.disconnect(this._monitorsId);
             this._monitorsId = null;
