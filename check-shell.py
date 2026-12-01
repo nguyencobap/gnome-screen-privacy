@@ -39,6 +39,8 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
     (applications / "org.local.ScreenPrivacy.PreferencesTest.desktop").write_text(
         "[Desktop Entry]\nType=Application\nName=Screen Privacy Settings Test\nExec=true\n")
     subprocess.run(["glib-compile-schemas", "--strict", str(extension / "schemas")], check=True)
+    # Headless software rendering must not depend on startup animation frame callbacks.
+    subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "enable-animations", "false"], check=True)
     subprocess.run(["gsettings", "set", "org.gnome.shell", "enabled-extensions", f"['{UUID}']"], check=True)
     log = (root / "shell.log").open("w+")
     shell = None
@@ -98,6 +100,7 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
 
         # Cold software-rendered Shell startup can exceed the UI action timeout on CI.
         current = wait(lambda v: v["active"] and v["state"] == "off" and not v["startingUp"], timeout=60)
+        assert not current["animationsEnabled"], "Headless tests require animations to be disabled"
         assert current["registered"] and current["restored"] and current["menuItems"] == 2
         assert current["menuLabels"] == ["Black screen", "Settings"]
         info, = call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions",

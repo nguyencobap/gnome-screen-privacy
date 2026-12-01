@@ -73,6 +73,7 @@ test.exported = Gio.DBusExportedObject.wrapJSObject(testApi, {
             preferencesSignalCleared: test.preferencesSignalCleared,
             shortcut: instance?._active ? instance._settings.get_strv('restore-screen-privacy') : [],
             startingUp: Main.layoutManager._startingUp,
+            animationsEnabled: St.Settings.get().enable_animations,
             actionMode: Main.actionMode,
             focusTitle: global.display.focus_window?.title ?? null,
             overviewVisible: Main.overview.visible,
