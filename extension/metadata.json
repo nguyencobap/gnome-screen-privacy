@@ -3,8 +3,7 @@
   "name": "Screen Privacy",
   "description": "Manually blank physical displays while remote capture stays visible. Shows the current state and provides a panel switch.",
   "shell-version": ["46", "47", "48", "49", "50", "51"],
-  "session-modes": ["user", "unlock-dialog"],
   "settings-schema": "org.gnome.shell.extensions.screen-privacy",
   "url": "https://github.com/nguyencobap/gnome-screen-privacy",
-  "version-name": "0.3.0"
+  "version-name": "0.3.1"
 }

@@ -14,9 +14,9 @@ integration is needed.
 Click the icon and toggle **Black screen**. The panel has no text label and the
 menu has the switch followed by **Settings**. Click outside or press Escape to close the menu.
 **Ctrl+Alt+B** restores visibility and never enables privacy. The shortcut works
-in the unlocked desktop, overview, and panel menus. It is removed while locked;
-physical privacy remains active until unlocked. Disabling the extension restores
-the displays. Each enable starts with privacy off.
+in the unlocked desktop, overview, and panel menus. Locking the session disables
+the extension and restores the physical displays. After unlocking, the extension
+starts with privacy off. Disabling the extension also restores the displays.
 
 In **Settings**, click the shortcut to record a new combination. Use an unused
 Ctrl/Alt/Super combination or a function key. Press Escape to cancel or use the
@@ -65,10 +65,10 @@ docker run --rm screen-privacy-ci
 ```
 
 Tests cover multiple outputs, private atomic backups, hotplug, rapid requests,
-rollback on error, native menu/icon states, rescue-key registration, lock-mode
-keyboard cleanup, shortcut recording/reset with real GTK preferences and virtual
-key events, and disable/re-enable during an activation. Only the display
-API is mocked in the isolated Shell test. Physical gamma on/off and exact
+rollback on error, native menu/icon states, rescue-key registration, restoration
+on lock and privacy off after unlock, shortcut recording/reset with real GTK
+preferences and virtual key events, and disable/re-enable during an activation.
+Only the display API is mocked in the isolated Shell test. Physical gamma on/off and exact
 restoration were also checked on a two-monitor GNOME 50 Wayland host.
 
 The implementation makes asynchronous calls to Mutter's display API to avoid
@@ -90,8 +90,8 @@ To release, update `version-name` in `extension/metadata.json`, commit it, and
 push a matching tag:
 
 ```sh
-git tag v0.3.0
-git push origin main v0.3.0
+git tag v0.3.1
+git push origin main v0.3.1
 ```
 
 CI rejects a tag that differs from `version-name`. A passing tag build creates a

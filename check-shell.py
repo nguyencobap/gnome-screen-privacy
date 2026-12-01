@@ -107,16 +107,18 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
         action("Toggle")
         current = wait(lambda v: v["state"] == "on")
         assert current["black"] and current["switchOn"] and current["icon"] == "view-conceal-symbolic"
-        action("Lock")
-        current = wait(lambda v: v["active"] and not v["registered"])
-        assert current["black"] and current["state"] == "on", "Lock mode must preserve physical privacy"
-        assert not current["settingsSensitive"]
-        action("Unlock")
-        wait(lambda v: v["registered"])
         action("PressKeys", GLib.Variant("(au)", ([Gdk.KEY_Control_L, Gdk.KEY_Alt_L, Gdk.KEY_b],)))
         current = wait(lambda v: v["state"] == "off")
         assert current["restored"] and not current["switchOn"]
-        print("PASS: native menu, icons and rescue binding; lock mode preserves privacy and removes keyboard binding")
+        action("Toggle")
+        wait(lambda v: v["state"] == "on")
+        action("Lock")
+        current = wait(lambda v: not v["active"] and v["restored"])
+        assert not current["registered"] and current["menuItems"] == 0
+        action("Unlock")
+        current = wait(lambda v: v["active"] and v["state"] == "off" and v["registered"])
+        assert current["restored"] and not current["switchOn"], "Unlock must leave privacy off"
+        print("PASS: native menu, icons and rescue binding; locking restores displays and unlocking leaves privacy off")
 
         def prefs_action(method, args=None):
             return call("org.local.ScreenPrivacy.PreferencesTest", "/org/local/ScreenPrivacy/PreferencesTest",
@@ -205,9 +207,9 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
              GLib.Variant("(s)", (UUID,)))
         current = wait(lambda v: not v["active"] and v["restored"])
         assert not current["registered"]
-        assert current["iconsDestroyed"] == current["togglesDestroyed"] == 1
+        assert current["iconsDestroyed"] == current["togglesDestroyed"] == 2
         assert current["toggleSignalCleared"], "Disconnect the switch handler before destroying it"
-        assert current["preferencesDestroyed"] == 1 and current["preferencesSignalCleared"]
+        assert current["preferencesDestroyed"] == 2 and current["preferencesSignalCleared"]
         call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "EnableExtension",
              GLib.Variant("(s)", (UUID,)))
         current = wait(lambda v: v["active"] and v["state"] == "off")
@@ -221,9 +223,9 @@ with tempfile.TemporaryDirectory(prefix="screen-privacy-shell-") as temporary:
              GLib.Variant("(s)", (UUID,)))
         current = wait(lambda v: v["active"] and v["state"] == "off")
         assert current["restored"] and current["menuItems"] == 2
-        assert current["iconsDestroyed"] == current["togglesDestroyed"] == 2
+        assert current["iconsDestroyed"] == current["togglesDestroyed"] == 3
         assert current["toggleSignalCleared"]
-        assert current["preferencesDestroyed"] == 2 and current["preferencesSignalCleared"]
+        assert current["preferencesDestroyed"] == 3 and current["preferencesSignalCleared"]
         errors, = call("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions",
                        "GetExtensionErrors", GLib.Variant("(s)", (UUID,)))
         assert not errors, errors

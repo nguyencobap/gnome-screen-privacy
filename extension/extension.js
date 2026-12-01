@@ -31,27 +31,14 @@ export default class ScreenPrivacyExtension extends Extension {
         this._button.menu.addMenuItem(this._preferencesItem);
         Main.panel.addToStatusArea(this.uuid, this._button);
         this._settings = this.getSettings();
-        this._bindingRegistered = false;
-        this._sessionId = Main.sessionMode.connect('updated', () => this._syncKeybinding());
-        this._syncKeybinding();
+        const action = Main.wm.addKeybinding('restore-screen-privacy', this._settings,
+            Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
+            () => this._setEnabled(false));
+        this._bindingRegistered = action !== Meta.KeyBindingAction.NONE;
         this._monitorsId = Main.layoutManager.connect('monitors-changed',
             () => this._setEnabled(this._desired));
         this._setEnabled(false);
-    }
-
-    _syncKeybinding() {
-        this._preferencesItem.setSensitive(!Main.sessionMode.isLocked);
-        if (this._bindingRegistered) {
-            Main.wm.removeKeybinding('restore-screen-privacy');
-            this._bindingRegistered = false;
-        }
-        if (!Main.sessionMode.isLocked) {
-            const action = Main.wm.addKeybinding('restore-screen-privacy', this._settings,
-                Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
-                Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
-                () => this._setEnabled(false));
-            this._bindingRegistered = action !== Meta.KeyBindingAction.NONE;
-        }
     }
 
     _render() {
@@ -101,16 +88,11 @@ export default class ScreenPrivacyExtension extends Extension {
     }
 
     disable() {
-        // unlock-dialog keeps physical privacy active while locked; keyboard bindings are removed there.
         this._active = false;
         ++this._request;
         if (this._bindingRegistered)
             Main.wm.removeKeybinding('restore-screen-privacy');
         this._bindingRegistered = false;
-        if (this._sessionId) {
-            Main.sessionMode.disconnect(this._sessionId);
-            this._sessionId = null;
-        }
         if (this._monitorsId) {
             Main.layoutManager.disconnect(this._monitorsId);
             this._monitorsId = null;

@@ -70,7 +70,6 @@ const exported = Gio.DBusExportedObject.wrapJSObject(testApi, {
             preferencesRequested: test.preferencesRequested,
             preferencesDestroyed: test.preferencesDestroyed,
             preferencesSignalCleared: test.preferencesSignalCleared,
-            settingsSensitive: instance?._active ? instance._preferencesItem.reactive : null,
             shortcut: instance?._active ? instance._settings.get_strv('restore-screen-privacy') : [],
             startingUp: Main.layoutManager._startingUp,
             actionMode: Main.actionMode,
