@@ -22,7 +22,10 @@ export default class ScreenPrivacyExtension extends Extension {
         this._connection = Gio.DBus.session;
         this._remoteHandles = new Map();
         this._button = new PanelMenu.Button(0.5, 'Screen Privacy');
-        this._icon = new St.Icon({icon_name: 'content-loading-symbolic', style_class: 'system-status-icon'});
+        this._button.add_style_class_name('screen-privacy-panel-button');
+        this._icon = new St.Icon({icon_name: 'content-loading-symbolic', icon_size: 16,
+            style_class: 'system-status-icon'});
+        this._icon.set_style('icon-size: 16px; padding: 0; margin: 0;');
         this._button.add_child(this._icon);
         this._toggle = new PopupMenu.PopupSwitchMenuItem('Black screen', false);
         this._toggleId = this._toggle.connect('toggled', (_item, enabled) => this._setEnabled(enabled));
